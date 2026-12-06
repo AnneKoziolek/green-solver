@@ -1077,7 +1077,14 @@ public class Z3JavaTranslator extends Visitor {
 				// int -> BV of the given width.
 				IntExpr t;
 				if (l.isInt()) {
-					t = (IntExpr) l;
+					// Bounded-integer mode: the result of a conversion from a real or an integer
+					// term stays a mathematical integer, like the IntVariables. It agrees with
+					// the Java int/long as long as the value fits (overflow assumption of the
+					// bounded-integer mode). As int2bv(t), Z3 could not prove identities such as
+					// round(double(round(x))) = round(x): bv2int(int2bv(to_int(..))) over real
+					// terms ended UNKNOWN at the time limit (experiment H, 2026-12-06).
+					stack.push(l);
+					break;
 				} else if (l.isBV()) {
 					t = context.mkBV2Int((BitVecExpr) l, true);
 				} else {
@@ -1085,6 +1092,8 @@ public class Z3JavaTranslator extends Visitor {
 					RealExpr zero = context.mkReal(0);
 					t = (IntExpr) context.mkITE(context.mkGe(x, zero), context.mkReal2Int(x),
 							context.mkUnaryMinus(context.mkReal2Int((RealExpr) context.mkUnaryMinus(x))));
+					stack.push(t);
+					break;
 				}
 				Expr bv = context.mkInt2BV(operation.getImmediate1(), t);
 				int2bvOrigin.put(bv, t);
