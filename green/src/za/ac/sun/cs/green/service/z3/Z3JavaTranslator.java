@@ -164,7 +164,7 @@ public class Z3JavaTranslator extends Visitor {
 	private static boolean isNumericMixOperator(Operation.Operator op) {
 		switch (op) {
 			case EQ: case NE: case LT: case LE: case GT: case GE:
-			case ADD: case SUB: case MUL: case DIV:
+			case ADD: case SUB: case MUL: case DIV: case MOD:
 				return true;
 			default:
 				return false;
@@ -824,6 +824,18 @@ public class Z3JavaTranslator extends Visitor {
 					if (r instanceof IntExpr && l instanceof BitVecExpr)
 						r = context.mkInt2BV(((BitVecExpr)l).getSortSize(), (IntExpr)r);
 					stack.push(context.mkBVSRem((BitVecExpr)l, (BitVecExpr)r));
+				} else if (l.isReal() || r.isReal()) {
+					// CoCoPath/UncertainTree: Java DREM/FREM, a - b * trunc(a / b) on reals
+					// (GAPS.md D2, 2026-12-07). Both operands are real after the mix lifting.
+					ArithExpr a = (ArithExpr) l;
+					ArithExpr b = (ArithExpr) r;
+					ArithExpr q = context.mkDiv(a, b);
+					RealExpr zero = context.mkReal(0);
+					ArithExpr trunc = (ArithExpr) context.mkITE(context.mkGe(q, zero),
+							context.mkInt2Real(context.mkReal2Int((RealExpr) q)),
+							context.mkUnaryMinus(context.mkInt2Real(
+									context.mkReal2Int((RealExpr) context.mkUnaryMinus(q)))));
+					stack.push(context.mkSub(a, context.mkMul(b, trunc)));
 				} else
 					// Java %: sign of the dividend, a - b * trunc(a / b)
 					stack.push(context.mkSub((IntExpr) l,
